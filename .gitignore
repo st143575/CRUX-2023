@@ -15,8 +15,6 @@ data/*
 !data/.gitkeep
 evals/*
 !evals/.gitkeep
-tests/*
-!tests/.gitkeep
 tmp/
 runs/
 docs/
