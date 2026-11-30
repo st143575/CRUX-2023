@@ -9,8 +9,6 @@ __pycache__/
 .env
 
 # Directories
-configs/*
-!configs/.gitkeep
 data/*
 !data/.gitkeep
 evals/*
@@ -18,6 +16,7 @@ evals/*
 tmp/
 runs/
 docs/
+cache/
 
 # Notebooks
 src/crux/eval/scorers.ipynb
