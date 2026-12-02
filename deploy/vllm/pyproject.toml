@@ -1,0 +1,9 @@
+[project]
+name = "crux-vllm-runtime"
+version = "0.0.0"
+requires-python = "==3.12.*"
+dependencies = ["vllm==0.34.0"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
