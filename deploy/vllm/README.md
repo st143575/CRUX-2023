@@ -1,6 +1,6 @@
 # README
 
-This directory (CRUX-2023/deploy/vllm/) is a separate uv project (including a virtualenv) for deploying vLLM on a Fedora server.
+This directory is a separate uv project (including a virtualenv) for deploying vLLM on a Fedora server.
 
 It contains a `pyproject.toml` and a `uv.lock` file for this separate project.
 
