@@ -2,7 +2,7 @@
 Call cache: every successful model call is stored in SQLite, keyed by model and request.
 
 With the same config and the same cache, a rerun gives byte-for-byte the same output without
-depending on whether the backend itself is deterministic (design doc, Sec. 5.3).
+depending on whether the backend itself is deterministic.
 
 What is cached and what is not:
 - Cached: every response the server returned, including invalid JSON and truncated output.

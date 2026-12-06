@@ -13,7 +13,7 @@ The Claim Relation Understanding and Extraction (CRUX) track evaluates the perfo
 The CRUX track has two evaluation tasks:
 
 - **Task 1**: Extract all claims about targeted topics from a corpus of documents: For each input document, find all claims about the targeted topics that are expressed in the document, and populate the claim frame for that claim with the information found in the document, following the annotation principles for claim frame annotation.
-- **Task 2**: Identify cross-claim relations: For each given pair of claims, determine the relation between the two claims (identical, supporting, refuting, related, or unrelated).
+- **Task 2**: Identify cross-claim relations: For each given pair of claims, determine the relation between the two claims (identical, supporting, refuting, or related).
 
 **Documents**: Systems will process a set of 250 evaluation source documents in English, Spanish, and Russian. Each document may include both text and images.
 

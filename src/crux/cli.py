@@ -50,8 +50,7 @@ def _build_parser() -> argparse.ArgumentParser:
     task1 = tasks.add_parser(
         "task1",
         help="Task 1: claim frame extraction",
-        description="Score a Task 1 system output file against a gold file "
-                    "(TAC 2023 CRUX Evaluation Plan, Sec. 2.1).",
+        description="Score a Task 1 system output file against a gold file"
     )
     task1.add_argument("pred", type=Path, help="system output file (.tab)")
     task1.add_argument("gold", type=Path, help="gold file (.tab, 12-column output format or LDC annotation format)")
