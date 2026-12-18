@@ -115,10 +115,12 @@ class AudioChildAsset(_ChildAssetBase):
     modality: Literal[Modality.AUDIO] = Modality.AUDIO
     content: ChildAssetRef
 
+
 ChildAsset = Annotated[
     TextChildAsset | ImageChildAsset | VideoChildAsset | AudioChildAsset,
     Field(discriminator="modality"),
 ]
+
 
 class Document(Frozen):
     """
