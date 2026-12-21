@@ -69,9 +69,6 @@ class OutputClaimFrame(Frozen):
             # Check if the entity belongs to the same document as the claim frame.
             if e is not None and e.root_uid != self.root_uid:
                 raise ValueError(f"{self.claim_id}: KB entry {e.ent_id} belongs to document {e.root_uid}")
-            # Check if the KB entry exists in the document KB.
-            if e is not None and e.ent_id not in {entry.ent_id for entry in DocumentKB.entries}:
-                raise ValueError(f"{self.claim_id}: KB entry {e.ent_id} does not exist in document KB")
         return self
 
     @property

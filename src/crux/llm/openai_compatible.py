@@ -307,9 +307,9 @@ class OpenAICompatibleClient:
         """
         payload = build_chat_payload(self._model, request)
         start = time.monotonic()
-        data = self._request("POST", "/v1/chat/completions", payload)
+        response = self._request("POST", "/v1/chat/completions", payload)
         latency = time.monotonic() - start
-        return parse_chat_response(data, latency_s=latency)
+        return parse_chat_response(response, latency_s=latency)
         
 
     def count_tokens(self, messages: Sequence[Message]) -> int:
