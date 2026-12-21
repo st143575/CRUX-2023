@@ -104,7 +104,7 @@ def _label(identifier: str, text: str) -> str:
     """
     text = _WHITESPACE.sub(" ", text).strip()
     if len(text) > MAX_LABEL_CHARS:
-        text = text[:MAX_LABEL_CHARS - 1].rstrip() + "..."
+        text = text[:MAX_LABEL_CHARS - 3].rstrip() + "..."
     return f"{identifier}: {text}"
 
 
@@ -211,7 +211,7 @@ def build_claim_schema(
 
     claim: dict[str, Any] = {
         "type": "object",
-        "additional_properties_allowed": False,
+        "additionalProperties": False,
         "properties": {
             "evidence": {
                 "type": "array",
@@ -219,7 +219,7 @@ def build_claim_schema(
                 "maxItems": MAX_EVIDENCE,
                 "items": {
                     "type": "object",
-                    "additional_properties_allowed": False,
+                    "additionalProperties": False,
                     "properties": {
                         "segment_id": {"enum": list(segment_refs)},
                         "quote": {"type": "string", "minLength": 1, "maxLength": MAX_QUOTE_CHARS},

@@ -211,7 +211,7 @@ class HeadTailSelector:
         first = list(range(min(self.head, n)))
         last = [i for i in range(max(n - self.tail, 0), n) if i not in first]
         rest = [i for i in range(n) if i not in first and i not in last]
-        return first + rest + last
+        return first + last + rest
 
 
 ###############################################################################
@@ -240,7 +240,7 @@ def render_context(ctx: DocumentContext) -> str:
     The canonical text form of a context: document segments, KB table and template cards, each 
     in its own delimited block. prompting.py embeds this text; the token budget is measured on it.
     """
-    meta = [f'root_uid="{ctx.root_uid}"', f'language=f"{ctx.language or "unknown"}"']
+    meta = [f'root_uid="{ctx.root_uid}"', f'language="{ctx.language or "unknown"}"']
     
     if ctx.content_date is not None:
         meta.append(f'date="{ctx.content_date.isoformat()}"')
@@ -333,7 +333,7 @@ def build_context(
     for asset in document.child_assets:
         renderer = renderers.get(asset.modality)
         if renderer is None:
-            skipped.append(asset.uid)
+            skipped.append(asset.child_uid)
             continue
         segments.extend(renderer.render(asset, aliases[asset.child_uid]))
 
