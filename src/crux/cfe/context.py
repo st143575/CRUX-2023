@@ -27,6 +27,7 @@ from crux.ingestion.issues import IngestionIssue
 from crux.llm.base import Message, TokenCounter
 from datetime import date
 from pydantic import Field, model_validator
+from typing import Protocol
 
 
 SOURCE = "cfe.context"
