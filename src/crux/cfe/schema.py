@@ -1,13 +1,13 @@
 """
 The draft type the LLM fills in, and the per-document JSON schema that constrains the draft.
 
-ClaimDraft is deliberately loose: it only parses what the model returned. 
+ClaimDraft is deliberately loose: it only parses what the model returned.
 All domain rules (the template's X type, evidence check, datetime parsing, mapping to KB entries) are applied in validate.py,
 the only place where ClaimDraft objects become OutputClaimFrame objects.
 
 The JSON schema, in contrast, is strict and built per document: claim template IDs, KB entity IDs and segment references are enums,
 so that structured output (guided decoding) can only produce IDs that exist in this document.
-With IdStyle.LABELED the enum values carry the mention text as well ("EntID_9: Salvador Illa"); 
+With IdStyle.LABELED the enum values carry the mention text as well ("EntID_9: Salvador Illa");
 parse() maps them back to plain IDs, so ClaimDraft always holds plain IDs.
 """
 
@@ -64,6 +64,13 @@ class _Loose(BaseModel):
 
 
 class EvidenceDraft(_Loose):
+    """
+    An evidence draft as proposed by the model.
+    
+    Attributes:
+        segment_id: The ID of the segment where the evidence is found.
+        quote: The quote from the segment.
+    """
     segment_id: str
     quote: str
 
@@ -73,6 +80,19 @@ class ClaimDraft(_Loose):
     A claim frame as proposed by the model.
     IDs are plain IDs (without entity mention).
     Field order matches the schema: evidence first, so the model finds evidential information before selecting IDs.
+    
+    Attributes:
+        evidence: The evidence drafts as proposed by the model.
+        template_id: The ID of the claim template.
+        x_ent_id: The ID of the entity that is the subject of the claim.
+        claimer_ent_id: The ID of the entity that is the claimer.
+        affiliation_ent_id: The ID of the entity that is the affiliation of the claimer.
+        epistemic_status: The epistemic status of the claim.
+        sentiment_status: The sentiment status of the claim.
+        claim_datetime: The datetime of the claim.
+        location_ent_id: The ID of the entity that is the location of the claim.
+        medium_ent_id: The ID of the entity that is the medium of the claim.
+        description: The description of the claim.
     """
     evidence: tuple[EvidenceDraft, ...] = ()
     template_id: str
@@ -131,7 +151,7 @@ class ClaimSchema:
         id_style: How IDs appear as enum values.
         template_values: Enum value -> template ID.
         entity_values: Enum value -> KB ent_id.
-        segment_refs: Allowed evidence segment references (always plain, e.g. "T1:segment-3").
+        segment_refs: Allowed evidence segment references (always plain, e.g. "T1:segment-0").
     """
     json_schema: dict[str, Any]
     id_style: IdStyle
@@ -140,25 +160,30 @@ class ClaimSchema:
     segment_refs: tuple[str, ...] = field(repr=False)
 
     def response_format(self) -> JsonSchemaFormat:
-        """Return the JSON schema format for this schema."""
+        """
+        Return the JSON schema format for this schema.
+        
+        Returns:
+            JsonSchemaFormat: The JSON schema format with name and json_schema
+        """
         return JsonSchemaFormat(name=SCHEMA_NAME, json_schema=self.json_schema)
 
     def _normalize(self, draft: ClaimDraft) -> ClaimDraft:
-        def ent(value: str | None) -> str | None:
+        def _ent_value(value: str | None) -> str | None:
             return None if value is None else self.entity_values.get(value, value)
 
         return draft.model_copy(update={
             "template_id": self.template_values.get(draft.template_id, draft.template_id),
-            "x_ent_id": ent(draft.x_ent_id),
-            "claimer_ent_id": ent(draft.claimer_ent_id),
-            "affiliation_ent_id": ent(draft.affiliation_ent_id),
-            "location_ent_id": ent(draft.location_ent_id),
-            "medium_ent_id": ent(draft.medium_ent_id),
+            "x_ent_id": _ent_value(draft.x_ent_id),
+            "claimer_ent_id": _ent_value(draft.claimer_ent_id),
+            "affiliation_ent_id": _ent_value(draft.affiliation_ent_id),
+            "location_ent_id": _ent_value(draft.location_ent_id),
+            "medium_ent_id": _ent_value(draft.medium_ent_id),
         })
 
     def parse(self, data: Any) -> list[ClaimDraft]:
         """
-        Parse the JSON answer into a list of ClaimDraft objects.
+        Parse the raw JSON answer into a list of ClaimDraft objects.
         Labeled enum values are mapped back to plain IDs.
         Values that are not in the enum maps are kept as they are; validate.py will reject them.
 
@@ -171,7 +196,7 @@ class ClaimSchema:
         drafts = []
         for i, raw in enumerate(data["claims"]):
             if not isinstance(raw, dict):
-                raise DraftParseError(f"claims[{i}] is not an object")
+                raise DraftParseError(f"claims[{i}] is not a dictionary")
             try:
                 draft = ClaimDraft.model_validate(raw)
             except ValidationError as e:

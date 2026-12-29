@@ -188,7 +188,7 @@ class SegmentSelector(Protocol):
     Protocol for segment selectors. Ranks segments by importance for a document that exceeds the token budget.
     The context keeps the longest prefix of the ranking that fits, then restores document order.
     """
-    def priority(self, segments: Sequence[ContextSegment], templates: Sequence[ClaimTemplate]) -> list[int]: ...
+    def priority(self, segments: Sequence[ContextSegment]) -> list[int]: ...
 
 
 class HeadTailSelector:
@@ -198,7 +198,7 @@ class HeadTailSelector:
     The remaining segments follow in document order.
 
     A retrieval-based selector that also ranks the middle by relevance to the templates can replace this one
-    without changing the context code.
+    without changing the context code. It takes the claim templates in its constructor.
     """
     def __init__(self, head: int = 3, tail: int = 2):
         if head < 0 or tail < 0:
@@ -206,7 +206,7 @@ class HeadTailSelector:
         self.head = head
         self.tail = tail
 
-    def priority(self, segments: Sequence[ContextSegment], templates: Sequence[ClaimTemplate]) -> list[int]:
+    def priority(self, segments: Sequence[ContextSegment]) -> list[int]:
         n = len(segments)
         first = list(range(min(self.head, n)))
         last = [i for i in range(max(n - self.tail, 0), n) if i not in first]
@@ -238,7 +238,9 @@ def _one_line(text: str) -> str:
 def render_context(ctx: DocumentContext) -> str:
     """
     The canonical text form of a context: document segments, KB table and template cards, each 
-    in its own delimited block. prompting.py embeds this text; the token budget is measured on it.
+    in its own delimited block.
+    
+    prompting.py embeds this text; the token budget is measured on it.
     """
     meta = [f'root_uid="{ctx.root_uid}"', f'language="{ctx.language or "unknown"}"']
     
@@ -276,7 +278,7 @@ def render_context(ctx: DocumentContext) -> str:
 #                                   Builder                                   #
 ###############################################################################
 
-def _sorted_templates(templates: Sequence[ClaimTemplate]) -> tuple[ClaimTemplate, ...]:
+def _sorted_templates(templates: Iterable[ClaimTemplate]) -> tuple[ClaimTemplate, ...]:
     """
     Group claim templates by topic, then by claim ID.
     """
@@ -316,7 +318,7 @@ def build_context(
         return None, issues
     
     if kb.root_uid != root_uid:
-        issues.append(IngestionIssue.error(SOURCE, root_uid, f"KB belongs to document {kb.root_uid}, not {root_uid}; skipped"))
+        issues.append(IngestionIssue.error(SOURCE, root_uid, f"KB belongs to document {kb.root_uid}, not the current document ({root_uid}); skipped"))
         return None, issues
 
     if not any(e.is_author for e in kb.entries):
@@ -338,16 +340,26 @@ def build_context(
         segments.extend(renderer.render(asset, aliases[asset.child_uid]))
 
     if not segments:
-        issues.append(IngestionIssue.warning(SOURCE, root_uid, "document has no usable text; skipped (0 frames)"))
+        issues.append(IngestionIssue.warning(SOURCE, root_uid, "document has no usable text; skipped (0 claim frames)"))
         return None, issues
     
-    def make(kept: Sequence[ContextSegment], token_count: int | None = None) -> DocumentContext:
+    def make(selected_segments: Sequence[ContextSegment], token_count: int | None = None) -> DocumentContext:
+        """
+        Create a DocumentContext from selected segments.
+        
+        Args:
+            selected_segments: The selected segments to include in the context.
+            token_count: The token count of the context.
+        
+        Returns:
+            The DocumentContext.
+        """
         return DocumentContext(
             root_uid=root_uid,
             language=document.language,
             content_date=document.content_date,
             source_url=document.source_url,
-            segments=tuple(kept),
+            segments=tuple(selected_segments),
             kb=kb.entries,
             templates=sorted_templates,
             total_segments=len(segments),
@@ -358,28 +370,27 @@ def build_context(
     if token_counter is None or max_tokens is None:
         return make(segments), issues
 
-    count: Callable[[DocumentContext], int] = lambda c: token_counter.count_tokens([Message.user(render_context(c))])
+    # Count tokens of a DocumentContext.
+    def count_ctx_tokens(ctx: DocumentContext) -> int:
+        return token_counter.count_tokens([Message.user(render_context(ctx))])
 
-    full = make(segments)
-    full_count = count(full)
+    full_ctx = make(segments)
+    full_count = count_ctx_tokens(full_ctx)
     if full_count <= max_tokens:
-        return full.model_copy(update={"token_count": full_count}), issues
+        return full_ctx.model_copy(update={"token_count": full_count}), issues
 
-    # Keep the longest prefix of the priority ranking that fits.
-    # (binary search; the count grows with the number of kept segments)
-    order = (selector or HeadTailSelector()).priority(segments, sorted_templates)
-    if sorted(order) != list(range(len(segments))):
+    # Keep the longest prefix of the priority ranking that fits the token budget.
+    # Binary search, the count grows with the number of selected segments.
+    ordered_doc_seg_ids = (selector or HeadTailSelector()).priority(segments)
+    if sorted(ordered_doc_seg_ids) != list(range(len(segments))):
         raise ValueError("SegmentSelector.priority must return a permutation of the segment indices")
-
-    def with_first(k: int) -> DocumentContext:
-        return make([segments[i] for i in sorted(order[:k])])
 
     best: tuple[DocumentContext, int] | None = None
     lo, hi = 1, len(segments) - 1
     while lo <= hi:
         mid = (lo + hi) // 2
-        ctx = with_first(mid)
-        n = count(ctx)
+        ctx = make([segments[i] for i in sorted(ordered_doc_seg_ids[:mid])])
+        n = count_ctx_tokens(ctx)
         if n <= max_tokens:
             best = (ctx, n)
             lo = mid + 1

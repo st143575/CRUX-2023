@@ -132,8 +132,8 @@ class TestBudget:
 
     def test_head_tail_priority(self):
         segs = [ContextSegment(ref=f"T1:s{i}", child_uid="C", seg_id=f"s{i}", text="x") for i in range(6)]
-        assert HeadTailSelector(head=2, tail=1).priority(segs, []) == [0, 1, 5, 2, 3, 4]
-        assert HeadTailSelector(head=5, tail=5).priority(segs[:3], []) == [0, 1, 2]
+        assert HeadTailSelector(head=2, tail=1).priority(segs) == [0, 1, 5, 2, 3, 4]
+        assert HeadTailSelector(head=5, tail=5).priority(segs[:3]) == [0, 1, 2]
 
 
 def test_context_rejects_foreign_kb_entry(context):

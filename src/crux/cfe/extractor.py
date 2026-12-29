@@ -7,11 +7,11 @@ may be a CachedLLMClient around a real server or a FakeLLMClient in tests.
 
 Retries are split across layers:
 - transport errors are retried inside the LLM client, below the cache;
-- unusable answers are retried here, above the cache, at most `max_repairs`.
+- unusable answers are retried here, above the cache, at most `max_retries` times.
   Each retry is a new request with its own cache key:
     * truncated output -> the same messages with a larger max_tokens;
     * invalid JSON or wrong shape -> the conversation plus the bad answer and a short repair message.
-  If every attempt fails, the sample counts as empty (ok=False), which the report keeps apart from
+  If all attempts fail, the sample counts as empty (ok=False), which the report keeps apart from
   a sample that legitimately found no claims.
 
 LLM errors (e.g., server unavailable, request rejected, cache miss in replay mode) are not caught here:
@@ -21,6 +21,7 @@ the pipeline records them for the document and carries on with the others.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from crux.domain.ids import RootUID
 from crux.llm.base import (
     LLMClient,
     LLMRequest,
@@ -48,7 +49,7 @@ from .schema import (
 @runtime_checkable
 class PromptBuilder(Protocol):
     """
-    Renders the messages for an extraction request. 
+    Renders the messages for an extraction request.
     Implemented by prompting.py; the extractor only decides when to ask and how to retry.
     """
 
@@ -77,13 +78,13 @@ class ExtractionResult:
     The outcome of one sample for one document.
 
     Attributes:
-        root_uid: The document.
-        sample_index: k-th sample.
+        root_uid: The document's root UID.
+        sample_index: The k-th sample.
         drafts: The drafts of the last, usable attempt; empty if ok is False.
         ok: False if no attempt produced a usable answer.
         attempts: Every call made, in order (for runs/<run_id>/raw/ and error analysis).
     """
-    root_uid: str
+    root_uid: RootUID
     sample_index: int
     drafts: tuple[ClaimDraft, ...]
     ok: bool
@@ -91,10 +92,16 @@ class ExtractionResult:
 
     @property
     def error(self) -> str | None:
-        return None if self.ok else (self.attempts[-1].error if self.attempts else "no attempt made")
+        if self.ok:
+            return None
+        else:
+            if self.attempts:
+                return self.attempts[-1].error
+            else:
+                return "no attempt made"
 
     @property
-    def n_repairs(self) -> int:
+    def n_retries(self) -> int:
         return max(len(self.attempts) - 1, 0)
 
 
@@ -224,7 +231,7 @@ class SinglePassExtractor:
             sample_index: Index of the sample to use for seeding.
 
         Returns:
-            ExtractionResult containing the extracted claims and metadata.
+            ExtractionResult containing the extracted claim frames and metadata.
         """
         schema = self.build_schema(ctx)
         request = self.first_request(ctx, schema, sample_index)
@@ -234,12 +241,13 @@ class SinglePassExtractor:
             response = self.client.generate(request)
             try:
                 drafts = schema.parse(response.parse_json())
+            # In case an unusable answer, retry with a repair request.
             except (OutputParseError, DraftParseError) as e:
                 attempts.append(Attempt(request, response, str(e)))
                 if n == self.max_retries:
                     break
                 next_request = self._repair_request(request, response, str(e))
-                if next_request is None:
+                if next_request is None:    # no way to change the request
                     break
                 request = next_request
                 continue
